@@ -8,7 +8,7 @@ from app.services.ingestion_service import IngestionService
 router = APIRouter(prefix="/measurements", tags=["Measurements"])
 
 
-@router.post("/batch", response_model=BatchIngestResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/batch", response_model=BatchIngestResponse, status_code=status.HTTP_202_ACCEPTED)
 def ingest_batch(batch: BatchIngestRequest, db: Session = Depends(get_db)):
     """Ingests a batch of radio measurements and paired connectivity probes."""
     service = IngestionService(db)

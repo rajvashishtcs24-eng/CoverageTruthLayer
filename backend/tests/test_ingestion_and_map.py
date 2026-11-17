@@ -1,6 +1,19 @@
-"""Test batch ingestion, duplicate handling, and map queries."""
+"""Test batch ingestion, duplicate handling, rate limits, and map queries."""
 import time
 import uuid
+import pytest
+from app.database import engine
+from app.config import settings
+
+
+def test_sqlite_wal_mode():
+    """Verify SQLite WAL mode and synchronous=NORMAL are active."""
+    with engine.connect() as conn:
+        res = conn.exec_driver_sql("PRAGMA journal_mode;").scalar()
+        assert res.upper() == "WAL"
+        sync = conn.exec_driver_sql("PRAGMA synchronous;").scalar()
+        # 1 = NORMAL
+        assert sync == 1
 
 
 def test_batch_ingest_and_map_flow(client):
@@ -46,17 +59,17 @@ def test_batch_ingest_and_map_flow(client):
         ],
     }
 
-    # 1. Post batch
+    # 1. Post batch -> 202 Accepted
     res = client.post("/api/v1/measurements/batch", json=payload)
-    assert res.status_code == 201
+    assert res.status_code == 202
     data = res.json()
     assert data["accepted_measurements"] == 1
     assert data["accepted_probes"] == 1
     assert data["rejected_records"] == 0
 
-    # 2. Resend same batch (idempotency check)
+    # 2. Resend same batch (idempotency check) -> 202 Accepted, 0 new accepted
     res_dup = client.post("/api/v1/measurements/batch", json=payload)
-    assert res_dup.status_code == 201
+    assert res_dup.status_code == 202
     data_dup = res_dup.json()
     assert data_dup["accepted_measurements"] == 0
     assert data_dup["accepted_probes"] == 0
@@ -79,3 +92,37 @@ def test_batch_ingest_and_map_flow(client):
     diag_data = diag_res.json()
     assert diag_data["total_episodes"] >= 1
     assert diag_data["successful_episodes"] >= 1
+
+
+def test_rate_limiting_enforcement(client):
+    contributor_id = str(uuid.uuid4())
+    session_id = str(uuid.uuid4())
+
+    # Build an oversized batch exceeding hourly limit (51 measurements > 50)
+    measurements = []
+    for i in range(51):
+        measurements.append({
+            "measurement_id": str(uuid.uuid4()),
+            "session_id": session_id,
+            "timestamp_ms": int(time.time() * 1000) - (i * 100),
+            "network_type": "LTE",
+            "operator_mcc_mnc": "40445",
+            "rsrp_dbm": -92,
+            "rsrq_db": -11,
+            "rssnr_db": None,
+            "h3_index_res9": "891f1d4847fffff",
+            "location_accuracy_m": 10.0,
+        })
+
+    payload = {
+        "batch_id": str(uuid.uuid4()),
+        "contributor_id": contributor_id,
+        "sent_at": int(time.time() * 1000),
+        "measurements": measurements,
+        "probes": [],
+    }
+
+    # Should be rejected with 429
+    res = client.post("/api/v1/measurements/batch", json=payload)
+    assert res.status_code == 429
+    assert "RATE_LIMIT_EXCEEDED" in res.json()["detail"]

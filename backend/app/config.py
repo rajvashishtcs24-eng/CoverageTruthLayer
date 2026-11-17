@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     PROVISIONAL_LTE_RSRQ_THRESHOLD_DB: int = -14
     SURVEY_PAIRING_WINDOW_SECONDS: int = 5
 
+    # Rate Limiting
+    MAX_MEASUREMENTS_PER_CONTRIBUTOR_DAY: int = 100
+    MAX_MEASUREMENTS_PER_CONTRIBUTOR_HOUR: int = 50
+
     # CORS Configuration
     CORS_ORIGINS: List[str] = [
         "http://localhost:5173",

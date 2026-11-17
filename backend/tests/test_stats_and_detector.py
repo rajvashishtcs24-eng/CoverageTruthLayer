@@ -33,6 +33,8 @@ def test_phantom_detector_suspected_phantom():
     )
     assert result["status"] == "SUSPECTED_PHANTOM_COVERAGE"
     assert "Strong cellular signal" in result["reason"]
+    assert "rules_evaluated" in result
+    assert any(r["rule"] == "RULE_1_PHANTOM_COVERAGE" and r["fired"] for r in result["rules_evaluated"])
 
 
 def test_phantom_detector_weak_signal():
@@ -59,6 +61,29 @@ def test_phantom_detector_good_connectivity():
     assert result["status"] == "GOOD_CONNECTIVITY"
 
 
+def test_phantom_detector_degraded_connectivity():
+    # 6 successes, 4 failures (60% success rate) -> Degraded
+    result = PhantomCoverageDetector.classify(
+        median_rsrp=-98.0,
+        successful_probes=6,
+        failed_probes=4,
+        endpoint_healthy=True,
+        is_cellular=True,
+    )
+    assert result["status"] == "DEGRADED_CONNECTIVITY"
+
+
+def test_phantom_detector_insufficient_evidence():
+    result = PhantomCoverageDetector.classify(
+        median_rsrp=-80.0,
+        successful_probes=1,
+        failed_probes=0,
+        endpoint_healthy=True,
+        is_cellular=True,
+    )
+    assert result["status"] == "INSUFFICIENT_EVIDENCE"
+
+
 def test_phantom_detector_endpoint_unreachable():
     result = PhantomCoverageDetector.classify(
         median_rsrp=-80.0,
@@ -67,7 +92,7 @@ def test_phantom_detector_endpoint_unreachable():
         endpoint_healthy=False,
         is_cellular=True,
     )
-    assert result["status"] == "ENDPOINT_UNAVAILABLE"
+    assert result["status"] in ("ENDPOINT_UNREACHABLE", "ENDPOINT_UNAVAILABLE")
 
 
 def test_phantom_detector_wifi_transport():

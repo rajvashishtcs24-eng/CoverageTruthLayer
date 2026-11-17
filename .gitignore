@@ -37,6 +37,8 @@ ENV/
 *.sqlite
 *.sqlite3
 *.db
+*.db-shm
+*.db-wal
 
 # Node.js
 node_modules/

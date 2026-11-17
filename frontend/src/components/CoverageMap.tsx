@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import L from "leaflet";
 import type { HexagonFeature } from "../types/api";
+import { getStatusColor, hexagonToGeoJSONPolygon } from "../utils/geo";
 
 interface CoverageMapProps {
   hexagons: HexagonFeature[];
@@ -14,23 +15,6 @@ export const CoverageMap: React.FC<CoverageMapProps> = ({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "GOOD_CONNECTIVITY":
-        return "#22c55e"; // Green
-      case "DEGRADED_CONNECTIVITY":
-        return "#eab308"; // Yellow
-      case "SUSPECTED_PHANTOM_COVERAGE":
-        return "#ef4444"; // Red
-      case "WEAK_SIGNAL":
-        return "#f97316"; // Orange
-      case "NON_CELLULAR_TRANSPORT":
-        return "#8b5cf6"; // Purple
-      default:
-        return "#64748b"; // Grey (Insufficient)
-    }
-  };
 
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
@@ -62,9 +46,13 @@ export const CoverageMap: React.FC<CoverageMapProps> = ({
     const bounds = L.latLngBounds([]);
 
     hexagons.forEach((hex) => {
-      if (hex.boundary && hex.boundary.length > 0) {
+      const coords = (hex.boundary && hex.boundary.length > 0)
+        ? hex.boundary
+        : hexagonToGeoJSONPolygon(hex.h3_index);
+
+      if (coords && coords.length > 0) {
         const color = getStatusColor(hex.phantom_coverage_status);
-        const polygon = L.polygon(hex.boundary as L.LatLngExpression[], {
+        const polygon = L.polygon(coords as L.LatLngExpression[], {
           color: color,
           fillColor: color,
           fillOpacity: 0.5,
@@ -81,7 +69,7 @@ export const CoverageMap: React.FC<CoverageMapProps> = ({
         polygon.on("click", () => onSelectHexagon(hex));
         polygon.addTo(layerGroupRef.current!);
 
-        hex.boundary.forEach(([lat, lng]) => bounds.extend([lat, lng]));
+        coords.forEach(([lat, lng]) => bounds.extend([lat, lng]));
       }
     });
 

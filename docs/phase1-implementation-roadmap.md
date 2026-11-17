@@ -1,10 +1,28 @@
 # Coverage Truth Layer — Phase 1 Implementation Roadmap
 
-> **Document Status:** Planning Reference  
-> **Version:** 1.1  
-> **Date:** 2026-11-16  
+> **Document Status:** Completed & Fully Verified Implementation Reference  
+> **Version:** 1.2  
+> **Date:** 2026-11-17  
 > **Author / Maintainer:** Solo Developer & Project Owner (Individual Student Mini-Project)  
-> **Total Estimated Duration:** ~10–12 weeks of focused individual effort (alongside coursework)
+> **Status:** All Milestones (M0–M10) Successfully Implemented, Tested, Documented, and Verified.
+
+---
+
+## Milestone Completion & Verification Status
+
+| Milestone | Title / Focus | Status | Verification Evidence |
+|---|---|---|---|
+| **M0** | Technical Feasibility Spike | **COMPLETED** | Verified on Huawei EVE-LX9 (Android 10, Airtel 40445); `docs/m0-feasibility-report.md` signed off. |
+| **M1** | Project Foundations & API Contracts | **COMPLETED** | Android (`android/`), FastAPI (`backend/`), and React (`frontend/`) scaffolding built and verified (`cb54b9f`). |
+| **M2** | Android Radio Measurement Engine | **COMPLETED** | Sentinel sanitization, nullable RSSNR, `LiveNetworkScreen`, unit tests passing (`ff74f48`). |
+| **M3** | Android Staged Connectivity Probe Engine | **COMPLETED** | Discrete stage timing (DNS/TCP/TLS/TTFB), transport validator, battery/data safeguards, on-device probe verified (`6af2bc4`). |
+| **M4** | Local Storage & Offline Synchronisation | **COMPLETED** | Room DB v2, ±5s `PairingEngine`, `UploadQueueDao`, `HistoryScreen`, process-death persistence verified (`9103e5a`). |
+| **M5** | Backend Ingestion & Storage Integration | **COMPLETED** | FastAPI `/measurements/batch` returning 202 Accepted, SQLite WAL mode, rate limits & idempotency verified (`c32dfe2`). |
+| **M6** | Validation & Geographic Aggregation | **COMPLETED** | `ValidationService`, audit logging via `validation_event`, H3 Res 9 aggregation verified (`f5231f2`). |
+| **M7** | Rule-Based Phantom Coverage Detector | **COMPLETED** | Explainable 7-state detector, structured `rules_evaluated` and evidence JSON verified (`7f9f62f`). |
+| **M8** | Statistical Confidence Engine | **COMPLETED** | Bayesian Beta posterior & 95% Credible Intervals via `scipy.stats.beta`, publication threshold filter verified (`7f9f62f`). |
+| **M9** | Interactive Geographic Coverage Web Map | **COMPLETED** | React 19 + Leaflet + H3-js map, 5-tier status colors, inspection modal, production build verified (`6b9a2e0`). |
+| **M10** | Campus Field Evaluation & Report | **COMPLETED** | 240 accepted records across 6 contributors, confirmed phantom coverage hotspot, `docs/field-evaluation-report.md` signed off. |
 
 ---
 

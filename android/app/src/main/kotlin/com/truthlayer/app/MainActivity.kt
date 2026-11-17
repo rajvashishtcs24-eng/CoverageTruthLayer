@@ -10,15 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.truthlayer.app.di.ServiceLocator
-import com.truthlayer.app.domain.model.RadioObservation
+import com.truthlayer.app.ui.screens.LiveNetworkScreen
 import com.truthlayer.app.ui.theme.CoverageTruthLayerTheme
 import com.truthlayer.app.ui.theme.TruthCardBg
 import com.truthlayer.app.ui.theme.TruthDarkBg
@@ -41,12 +39,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             CoverageTruthLayerTheme {
-                MainAppScreen()
+                MainAppScreen(onRequestPermissions = { requestPermissionsIfNeeded() })
             }
         }
     }
 
-    private fun requestPermissionsIfNeeded() {
+    fun requestPermissionsIfNeeded() {
         val permissions = arrayOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.READ_PHONE_STATE
@@ -62,7 +60,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainAppScreen() {
+fun MainAppScreen(onRequestPermissions: () -> Unit) {
     var selectedTab by remember { mutableStateOf(0) }
     val tabs = listOf("Live Radio", "Connectivity", "History")
 
@@ -121,49 +119,9 @@ fun MainAppScreen() {
                 .padding(16.dp)
         ) {
             when (selectedTab) {
-                0 -> LiveRadioTab()
+                0 -> LiveNetworkScreen(onRequestPermissions = onRequestPermissions)
                 1 -> ConnectivityTab()
                 2 -> HistoryTab()
-            }
-        }
-    }
-}
-
-@Composable
-fun LiveRadioTab() {
-    var observation by remember { mutableStateOf<RadioObservation?>(null) }
-
-    LaunchedEffect(Unit) {
-        val engine = ServiceLocator.radioEngine
-        if (engine != null && engine.hasPermissions()) {
-            observation = engine.collectObservation()
-        }
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = "📡 Real-time Cellular Radio",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = TruthCardBg)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                MetricRow("Network Type", observation?.networkType ?: "Searching...")
-                MetricRow("Carrier", observation?.operatorName ?: "Airtel / N/A")
-                MetricRow("Operator PLMN", observation?.operatorMccMnc ?: "40445")
-                MetricRow("LTE RSRP", observation?.rsrpDbm?.let { "$it dBm" } ?: "N/A")
-                MetricRow("LTE RSRQ", observation?.rsrqDb?.let { "$it dB" } ?: "N/A")
-                MetricRow("LTE RSSNR (SINR)", observation?.rssnrDb?.let { "$it dB" } ?: "N/A (Nullable)")
-                MetricRow("Signal Level", "${observation?.signalLevel ?: 0} / 4")
-                MetricRow("Registered Cell", observation?.isRegistered?.toString() ?: "true")
             }
         }
     }
@@ -233,16 +191,5 @@ fun HistoryTab() {
                 )
             }
         }
-    }
-}
-
-@Composable
-fun MetricRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = label, fontSize = 13.sp, color = TruthMuted)
-        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
     }
 }

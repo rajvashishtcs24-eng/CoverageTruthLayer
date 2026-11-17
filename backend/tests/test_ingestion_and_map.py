@@ -2,6 +2,7 @@
 import time
 import uuid
 import pytest
+import h3
 from app.database import engine
 from app.config import settings
 
@@ -21,7 +22,7 @@ def test_batch_ingest_and_map_flow(client):
     session_id = str(uuid.uuid4())
     measurement_id = str(uuid.uuid4())
     probe_id = str(uuid.uuid4())
-    hex_id = "891f1d4847fffff"  # Valid format H3 res 9 index
+    hex_id = h3.latlng_to_cell(28.6139, 77.2090, 9)
 
     payload = {
         "batch_id": str(uuid.uuid4()),
@@ -110,7 +111,7 @@ def test_rate_limiting_enforcement(client):
             "rsrp_dbm": -92,
             "rsrq_db": -11,
             "rssnr_db": None,
-            "h3_index_res9": "891f1d4847fffff",
+            "h3_index_res9": h3.latlng_to_cell(28.6139, 77.2090, 9),
             "location_accuracy_m": 10.0,
         })
 

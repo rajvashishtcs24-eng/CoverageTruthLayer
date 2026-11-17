@@ -26,10 +26,10 @@ class AggregationService:
 
         now_ms = int(time.time() * 1000)
 
-        # 1. Fetch radio measurements in this hexagon
+        # 1. Fetch valid radio measurements in this hexagon
         radio_records = self.db.query(RadioMeasurement).filter(
             RadioMeasurement.h3_index_res9 == h3_index,
-            RadioMeasurement.validation_status == "ACCEPTED",
+            RadioMeasurement.validation_status.in_(["ACCEPTED", "FLAGGED"]),
         ).all()
 
         total_obs = len(radio_records)
@@ -48,7 +48,7 @@ class AggregationService:
         measurement_ids = [r.measurement_id for r in radio_records]
         probes = self.db.query(ConnectivityProbe).filter(
             ConnectivityProbe.measurement_id.in_(measurement_ids),
-            ConnectivityProbe.validation_status == "ACCEPTED",
+            ConnectivityProbe.validation_status.in_(["ACCEPTED", "FLAGGED"]),
         ).all() if measurement_ids else []
 
         successful_probes = sum(1 for p in probes if p.success == 1)
@@ -57,9 +57,16 @@ class AggregationService:
 
         success_rate = (successful_probes / total_probes) if total_probes > 0 else 0.0
 
+        # Stage breakdowns
+        failure_stages = {}
+        for p in probes:
+            if p.success == 0 and p.failure_stage:
+                failure_stages[p.failure_stage] = failure_stages.get(p.failure_stage, 0) + 1
+
         # Latencies
-        latencies = [p.http_response_ms for p in probes if p.http_response_ms is not None and p.success == 1]
-        median_lat = float(sorted(latencies)[len(latencies) // 2]) if latencies else None
+        latencies = sorted([p.http_response_ms for p in probes if p.http_response_ms is not None and p.success == 1])
+        median_lat = float(latencies[len(latencies) // 2]) if latencies else None
+        p95_lat = float(latencies[int(len(latencies) * 0.95)]) if len(latencies) >= 20 else None
 
         # 3. Statistical Credible Interval via Beta-Binomial
         alpha, beta_param, _, ci_lower, ci_upper = StatisticsEngine.calculate_posterior(
@@ -74,6 +81,8 @@ class AggregationService:
             endpoint_healthy=True,
             is_cellular=True,
         )
+        classification["failure_stages"] = failure_stages
+        classification["p95_latency_ms"] = p95_lat
 
         meets_pub = (
             total_obs >= settings.MIN_OBSERVATIONS_FOR_PUBLIC
@@ -101,6 +110,7 @@ class AggregationService:
         agg.failed_probes = failed_probes
         agg.success_rate = success_rate
         agg.median_latency_ms = median_lat
+        agg.p95_latency_ms = p95_lat
         agg.median_rsrp_dbm = median_rsrp
         agg.distinct_contributors = distinct_contributors
         agg.last_observed_at = last_observed
@@ -121,7 +131,6 @@ class AggregationService:
     def get_h3_boundary(h3_index: str) -> List[List[float]]:
         """Returns [[lat, lng], ...] boundary polygon for H3 cell."""
         try:
-            # h3.cell_to_boundary returns tuple of (lat, lng) pairs
             boundary = h3.cell_to_boundary(h3_index)
             return [[lat, lng] for lat, lng in boundary]
         except Exception:

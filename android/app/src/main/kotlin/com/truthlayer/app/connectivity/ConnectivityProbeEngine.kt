@@ -1,39 +1,66 @@
 package com.truthlayer.app.connectivity
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import com.truthlayer.app.domain.model.ConnectivityResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class ConnectivityProbeEngine(private val context: Context) {
+data class ProbeBatchSummary(
+    val attempts: List<ConnectivityResult>,
+    val totalAttempts: Int,
+    val successfulAttempts: Int,
+    val failedAttempts: Int,
+    val successRate: Double,
+    val medianHttpLatencyMs: Long?,
+    val medianTotalElapsedMs: Long?,
+    val failureStages: List<String>,
+    val transportStatus: TransportStatus
+)
 
-    private val connectivityManager =
-        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+class ConnectivityProbeEngine(
+    private val context: Context,
+    var baseProbeUrl: String = "https://connectivitycheck.gstatic.com/generate_204"
+) {
+    val transportValidator = TransportValidator(context)
+    val budgetManager = ProbeBudgetManager(context)
 
-    fun isCellularTransport(): Boolean {
-        val cm = connectivityManager ?: return false
-        val activeNetwork = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
-    }
+    private val baseHttpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .build()
 
-    suspend fun executeProbe(
-        targetUrl: String = "https://connectivitycheck.gstatic.com/generate_204"
+    /**
+     * Executes a single staged HTTPS probe.
+     */
+    suspend fun executeSingleProbe(
+        targetUrl: String = baseProbeUrl,
+        measureThroughput: Boolean = false,
+        throughputEndpoint: String? = null
     ): ConnectivityResult = withContext(Dispatchers.IO) {
-        val isCellular = isCellularTransport()
-        val eventListener = StagedEventListener()
+        val transport = transportValidator.evaluateTransport()
+        val budget = budgetManager.evaluateBudget()
 
-        val client = OkHttpClient.Builder()
+        if (!budget.canProbe) {
+            return@withContext ConnectivityResult(
+                targetUrl = targetUrl,
+                success = false,
+                failureStage = "BUDGET_EXCEEDED",
+                errorDetail = budget.reasonBlocked,
+                activeTransport = transport.activeTransport,
+                isCellularTransport = transport.isCellular,
+                timestampMs = System.currentTimeMillis()
+            )
+        }
+
+        val eventListener = StagedEventListener()
+        val client = baseHttpClient.newBuilder()
             .eventListener(eventListener)
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .followRedirects(false)
             .build()
 
         val request = Request.Builder()
@@ -46,10 +73,17 @@ class ConnectivityProbeEngine(private val context: Context) {
 
         try {
             client.newCall(request).execute().use { response ->
-                val elapsedMs = (System.nanoTime() - startMonotonicNanos) / 1_000_000
+                val elapsedMs = (System.nanoTime() - startMonotonicNanos) / 1_000_000L
                 val bodyBytes = response.body?.bytes()?.size?.toLong() ?: 0L
-
                 val isSuccess = response.code in 200..299
+
+                var throughputResult: ThroughputResult? = null
+                if (isSuccess && measureThroughput && throughputEndpoint != null) {
+                    throughputResult = ThroughputTester.executeCappedDownload(client, throughputEndpoint)
+                }
+
+                val totalBytesTransferred = bodyBytes + (throughputResult?.bytesTransferred ?: 0L)
+                budgetManager.recordProbe(totalBytesTransferred)
 
                 ConnectivityResult(
                     targetUrl = targetUrl,
@@ -57,18 +91,25 @@ class ConnectivityProbeEngine(private val context: Context) {
                     tcpDurationMs = eventListener.tcpDurationMs,
                     tlsDurationMs = eventListener.tlsDurationMs,
                     httpResponseMs = eventListener.httpResponseMs,
+                    bodyTransferMs = eventListener.bodyTransferMs,
                     totalDurationMs = elapsedMs,
                     httpStatusCode = response.code,
-                    transferSizeBytes = bodyBytes,
+                    transferSizeBytes = totalBytesTransferred,
+                    throughputKbps = throughputResult?.throughputKbps,
                     success = isSuccess,
                     failureStage = if (isSuccess) "NONE" else "HTTP",
-                    isCellularTransport = isCellular,
+                    errorDetail = if (isSuccess) null else "HTTP status ${response.code}",
+                    activeTransport = transport.activeTransport,
+                    isCellularTransport = transport.isCellular,
+                    serverHealthAtProbe = if (isSuccess) "HEALTHY" else "DEGRADED",
                     timestampMs = nowMs
                 )
             }
         } catch (e: IOException) {
-            val elapsedMs = (System.nanoTime() - startMonotonicNanos) / 1_000_000
-            val stage = determineFailureStage(eventListener)
+            val elapsedMs = (System.nanoTime() - startMonotonicNanos) / 1_000_000L
+            val stage = eventListener.failureStage.takeIf { it != "NONE" } ?: determineFailureFallback(eventListener)
+
+            budgetManager.recordProbe(0L)
 
             ConnectivityResult(
                 targetUrl = targetUrl,
@@ -76,19 +117,71 @@ class ConnectivityProbeEngine(private val context: Context) {
                 tcpDurationMs = eventListener.tcpDurationMs,
                 tlsDurationMs = eventListener.tlsDurationMs,
                 httpResponseMs = eventListener.httpResponseMs,
+                bodyTransferMs = eventListener.bodyTransferMs,
                 totalDurationMs = elapsedMs,
                 httpStatusCode = null,
                 transferSizeBytes = 0L,
+                throughputKbps = null,
                 success = false,
                 failureStage = stage,
                 errorDetail = e.message ?: e.javaClass.simpleName,
-                isCellularTransport = isCellular,
+                activeTransport = transport.activeTransport,
+                isCellularTransport = transport.isCellular,
+                serverHealthAtProbe = "UNREACHABLE",
                 timestampMs = nowMs
             )
         }
     }
 
-    private fun determineFailureStage(listener: StagedEventListener): String {
+    /**
+     * Executes three controlled probe attempts and calculates summary statistics (success rate, median latency).
+     */
+    suspend fun executeControlledBatch(
+        targetUrl: String = baseProbeUrl,
+        attemptsCount: Int = 3,
+        pauseBetweenAttemptsMs: Long = 1000L
+    ): ProbeBatchSummary = withContext(Dispatchers.IO) {
+        val results = mutableListOf<ConnectivityResult>()
+        val transport = transportValidator.evaluateTransport()
+
+        for (i in 1..attemptsCount) {
+            val res = executeSingleProbe(targetUrl = targetUrl)
+            results.add(res)
+            if (i < attemptsCount) {
+                delay(pauseBetweenAttemptsMs)
+            }
+        }
+
+        val total = results.size
+        val successful = results.count { it.success }
+        val failed = total - successful
+        val successRate = if (total > 0) successful.toDouble() / total else 0.0
+
+        val httpLatencies = results.mapNotNull { it.httpResponseMs }
+        val medianHttp = if (httpLatencies.isNotEmpty()) {
+            val sorted = httpLatencies.sorted()
+            sorted[sorted.size / 2]
+        } else null
+
+        val totalElapsed = results.map { it.totalDurationMs }.sorted()
+        val medianElapsed = if (totalElapsed.isNotEmpty()) totalElapsed[totalElapsed.size / 2] else null
+
+        val failureStages = results.filter { !it.success }.map { it.failureStage }.distinct()
+
+        ProbeBatchSummary(
+            attempts = results,
+            totalAttempts = total,
+            successfulAttempts = successful,
+            failedAttempts = failed,
+            successRate = successRate,
+            medianHttpLatencyMs = medianHttp,
+            medianTotalElapsedMs = medianElapsed,
+            failureStages = failureStages,
+            transportStatus = transport
+        )
+    }
+
+    private fun determineFailureFallback(listener: StagedEventListener): String {
         return when {
             listener.dnsDurationMs == null -> "DNS"
             listener.tcpDurationMs == null -> "TCP"

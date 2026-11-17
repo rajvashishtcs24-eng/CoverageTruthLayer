@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.truthlayer.app.ui.screens.ConnectivityScreen
 import com.truthlayer.app.ui.screens.LiveNetworkScreen
 import com.truthlayer.app.ui.theme.CoverageTruthLayerTheme
 import com.truthlayer.app.ui.theme.TruthCardBg
@@ -120,41 +121,8 @@ fun MainAppScreen(onRequestPermissions: () -> Unit) {
         ) {
             when (selectedTab) {
                 0 -> LiveNetworkScreen(onRequestPermissions = onRequestPermissions)
-                1 -> ConnectivityTab()
+                1 -> ConnectivityScreen()
                 2 -> HistoryTab()
-            }
-        }
-    }
-}
-
-@Composable
-fun ConnectivityTab() {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = "🌐 Staged Connectivity Probe",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = TruthCardBg)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Endpoint: https://connectivitycheck.gstatic.com/generate_204",
-                    fontSize = 12.sp,
-                    color = TruthMuted
-                )
-                Text(
-                    text = "Execute manual probe to evaluate DNS, TCP, TLS, and TTFB latencies.",
-                    fontSize = 13.sp,
-                    color = Color.White
-                )
             }
         }
     }

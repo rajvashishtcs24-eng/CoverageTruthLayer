@@ -1,7 +1,6 @@
 package com.truthlayer.app.storage.entity
 
 import androidx.room.Entity
-import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -28,5 +27,7 @@ data class ConnectivityProbeEntity(
     val success: Boolean,
     val failureStage: String? = null,
     val errorDetail: String? = null,
+    val serverHealthAtProbe: String? = null,
+    val isPaired: Boolean = false,
     val isUploaded: Int = 0
 )

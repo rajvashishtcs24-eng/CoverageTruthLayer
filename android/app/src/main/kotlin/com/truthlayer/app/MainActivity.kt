@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.truthlayer.app.ui.screens.ConnectivityScreen
+import com.truthlayer.app.ui.screens.HistoryScreen
 import com.truthlayer.app.ui.screens.LiveNetworkScreen
 import com.truthlayer.app.ui.theme.CoverageTruthLayerTheme
 import com.truthlayer.app.ui.theme.TruthCardBg
@@ -122,41 +123,7 @@ fun MainAppScreen(onRequestPermissions: () -> Unit) {
             when (selectedTab) {
                 0 -> LiveNetworkScreen(onRequestPermissions = onRequestPermissions)
                 1 -> ConnectivityScreen()
-                2 -> HistoryTab()
-            }
-        }
-    }
-}
-
-@Composable
-fun HistoryTab() {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = "📁 Local Measurement Storage (Room)",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = TruthCardBg)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Offline Buffer Status: Active",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TruthGreen
-                )
-                Text(
-                    text = "Room SQLite database ready to store episodes and queue deferred uploads.",
-                    fontSize = 13.sp,
-                    color = Color.White
-                )
+                2 -> HistoryScreen()
             }
         }
     }

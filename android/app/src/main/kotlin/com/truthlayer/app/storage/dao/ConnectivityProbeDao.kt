@@ -26,4 +26,13 @@ interface ConnectivityProbeDao {
 
     @Query("SELECT COUNT(*) FROM connectivity_probe")
     suspend fun getTotalCount(): Int
+
+    @Query("SELECT COUNT(*) FROM connectivity_probe WHERE sessionId = :sessionId")
+    suspend fun getCountForSession(sessionId: String): Int
+
+    @Query("SELECT COUNT(*) FROM connectivity_probe WHERE sessionId = :sessionId AND success = 1")
+    suspend fun getSuccessCountForSession(sessionId: String): Int
+
+    @Query("SELECT COUNT(*) FROM connectivity_probe WHERE sessionId = :sessionId AND isPaired = 1")
+    suspend fun getPairedCountForSession(sessionId: String): Int
 }

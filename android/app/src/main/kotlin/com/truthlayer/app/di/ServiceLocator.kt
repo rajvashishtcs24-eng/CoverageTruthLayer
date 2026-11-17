@@ -6,6 +6,7 @@ import com.truthlayer.app.location.LocationProviderClient
 import com.truthlayer.app.radio.RadioMeasurementEngine
 import com.truthlayer.app.repository.MeasurementRepository
 import com.truthlayer.app.storage.TruthLayerDatabase
+import com.truthlayer.app.survey.SurveyManager
 import com.truthlayer.app.sync.UploadSyncManager
 import java.util.UUID
 
@@ -22,6 +23,8 @@ object ServiceLocator {
         private set
     var syncManager: UploadSyncManager? = null
         private set
+    var surveyManager: SurveyManager? = null
+        private set
 
     // Pseudonymous installation identifier (persists per install, no PII)
     var contributorId: String = UUID.randomUUID().toString()
@@ -34,9 +37,13 @@ object ServiceLocator {
         val repo = MeasurementRepository(db)
         measurementRepository = repo
 
+        val sync = UploadSyncManager(repo, contributorId)
+        syncManager = sync
+
+        surveyManager = SurveyManager(repo)
+
         radioEngine = RadioMeasurementEngine(context)
         probeEngine = ConnectivityProbeEngine(context)
         locationClient = LocationProviderClient(context)
-        syncManager = UploadSyncManager(repo, contributorId)
     }
 }

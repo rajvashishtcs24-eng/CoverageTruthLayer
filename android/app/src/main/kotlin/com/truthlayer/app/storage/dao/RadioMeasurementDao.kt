@@ -18,6 +18,9 @@ interface RadioMeasurementDao {
     @Query("SELECT * FROM radio_measurement WHERE sessionId = :sessionId ORDER BY timestampMs DESC")
     fun getMeasurementsForSession(sessionId: String): Flow<List<RadioMeasurementEntity>>
 
+    @Query("SELECT * FROM radio_measurement WHERE sessionId = :sessionId AND timestampMs >= :sinceMs ORDER BY timestampMs DESC")
+    suspend fun getRecentMeasurements(sessionId: String, sinceMs: Long): List<RadioMeasurementEntity>
+
     @Query("SELECT * FROM radio_measurement WHERE isUploaded = 0 ORDER BY timestampMs ASC LIMIT :limit")
     suspend fun getPendingUploads(limit: Int = 100): List<RadioMeasurementEntity>
 
@@ -26,4 +29,7 @@ interface RadioMeasurementDao {
 
     @Query("SELECT COUNT(*) FROM radio_measurement")
     suspend fun getTotalCount(): Int
+
+    @Query("SELECT COUNT(*) FROM radio_measurement WHERE sessionId = :sessionId")
+    suspend fun getCountForSession(sessionId: String): Int
 }
